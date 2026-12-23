@@ -12,6 +12,34 @@ dotnet tool install --global CodeWorkspaceTool
 
 This installs the `codews` command.
 
+### Standalone executable
+
+Download the binary and its matching SHA-256 checksum from the [GitHub releases](https://github.com/Kralizek/VisualStudioCodeWorkspace/releases):
+
+| Platform | Executable |
+| --- | --- |
+| Linux x64 (glibc) | `codews-linux-x64` |
+| Linux ARM64 (glibc) | `codews-linux-arm64` |
+| Windows x64 | `codews-win-x64.exe` |
+
+These are single-file, self-contained executables; no installed .NET SDK or runtime is required. Linux still requires the standard .NET native OS libraries. On Linux, verify the checksum and make the downloaded file executable (e.g. `chmod +x codews-linux-x64`), then place or rename it to `codews` on your PATH. On Windows, rename it to `codews.exe` and place it on your PATH.
+
+### Dev Container Feature
+
+For Debian or Ubuntu-based development containers, add the feature to your `devcontainer.json`:
+
+```json
+{
+  "features": {
+    "ghcr.io/kralizek/visualstudiocodeworkspace/codews:0.1.0": {
+      "version": "latest"
+    }
+  }
+}
+```
+
+The feature installs the standalone executable for the container architecture. Its `version` option selects the tool release; use an exact release version (including any prerelease suffix) for reproducible builds. The default prefers the latest stable release with executable assets and falls back to a prerelease if no stable release with assets is available. The feature version is independent of the tool version and is bumped when the installer changes.
+
 ## Usage
 
 Every command that operates on an existing workspace file will auto-discover the single `*.code-workspace` file in the current directory. If there isn't exactly one, pass `-w`/`--workspace <FILE>` explicitly.
