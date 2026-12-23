@@ -94,3 +94,6 @@ jobs:
         with:
           name: nuget-package
           path: ./artifacts/*.nupkg
+
+  executables:
+    uses: ./.github/workflows/executables.yml
