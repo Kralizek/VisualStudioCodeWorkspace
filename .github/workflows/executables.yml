@@ -1,0 +1,92 @@
+name: Self-contained executables
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  publish-executable:
+    name: Executable (${{ matrix.rid }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: linux-x64
+            runner: ubuntu-latest
+            asset: codews-linux-x64
+          - rid: linux-arm64
+            runner: ubuntu-24.04-arm
+            asset: codews-linux-arm64
+          - rid: win-x64
+            runner: windows-latest
+            asset: codews-win-x64.exe
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      RID: ${{ matrix.rid }}
+      ASSET: ${{ matrix.asset }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - name: Publish self-contained executable
+        run: |
+          dotnet publish src/CodeWorkspaceTool -c Release -r "$RID" --self-contained true \
+            -p:PackAsTool=false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
+            -p:AssemblyName=codews -o ./publish
+          mkdir -p artifacts
+          if [[ "$RID" == win-* ]]; then
+            cp publish/codews.exe "artifacts/$ASSET"
+          else
+            cp publish/codews "artifacts/$ASSET"
+          fi
+          (cd artifacts && sha256sum "$ASSET" > "$ASSET.sha256")
+
+      - name: Smoke test executable
+        run: |
+          binary="$(pwd)/artifacts/$ASSET"
+          smoke="$(mktemp -d)"
+          mkdir -p "$smoke/project"
+          (
+            cd "$smoke"
+            "$binary" init smoke
+            "$binary" folder add project -w smoke.code-workspace
+            "$binary" folder list --format json -w smoke.code-workspace | grep -q project
+          )
+
+      - name: Test feature installer without an installed .NET SDK
+        if: runner.os == 'Linux'
+        run: |
+          bash -n features/codews/install.sh
+          python3 -m json.tool features/codews/devcontainer-feature.json >/dev/null
+          mkdir -p fixture/v0.0.0-ci
+          cp artifacts/* fixture/v0.0.0-ci/
+          docker run --rm \
+            -v "$PWD/features/codews:/feature:ro" \
+            -v "$PWD/fixture:/assets:ro" \
+            -e VERSION=0.0.0-ci \
+            -e CODEWS_RELEASE_DOWNLOAD_BASE=file:///assets \
+            debian:bookworm-slim bash -ec '
+              ! command -v dotnet
+              bash /feature/install.sh
+              cd /tmp
+              mkdir -p project
+              codews init smoke
+              codews folder add project -w smoke.code-workspace
+              codews folder list --format json -w smoke.code-workspace | grep -q project
+            '
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: executable-${{ matrix.rid }}
+          path: artifacts/*
+          if-no-files-found: error
